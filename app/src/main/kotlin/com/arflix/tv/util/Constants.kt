@@ -56,7 +56,8 @@ object Constants {
 
     // Optional local direct-call credentials. Release builds should use the Edge
     // Function proxies so these values do not have to be shipped in the client.
-    val TMDB_API_KEY: String get() = usableSecret(BuildConfig.TMDB_API_KEY)
+    // B2B ARVIO: the panel's TMDB key first (TMDB is reached directly, never through ARVIO's servers).
+    val TMDB_API_KEY: String get() = com.arflix.tv.b2b.B2B.tmdbKey.ifBlank { usableSecret(BuildConfig.TMDB_API_KEY) }
     val TRAKT_CLIENT_ID: String get() = usableSecret(BuildConfig.TRAKT_CLIENT_ID)
     val TRAKT_CLIENT_SECRET: String
         get() = usableSecret(BuildConfig.TRAKT_CLIENT_SECRET)

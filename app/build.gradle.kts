@@ -91,17 +91,21 @@ android {
     flavorDimensions += "distribution"
 
     defaultConfig {
-        applicationId = "com.arvio.tv"
+        // B2B ARVIO: its own app (installs beside ARVIO).
+        applicationId = "b2b.arvio.tv"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Fire TV devices can be as low as Android 7.1 (API 25) or lower depending on model/OS.
         minSdk = 23
         targetSdk = 36
-        versionCode = 329
-        versionName = "2.7"
-        buildConfigField("String", "GITHUB_OWNER", "\"ProdigyV21\"")
+        // B2B ARVIO: CI gives the version (1.0.<build>); the code keeps rising with it.
+        val b2bVersion = providers.gradleProperty("appVersion").orNull
+        versionCode = providers.gradleProperty("appCode").orNull?.toIntOrNull() ?: 329
+        versionName = b2bVersion ?: "2.7"
+        buildConfigField("String", "GITHUB_OWNER", "\"njm-xbmc\"")
         buildConfigField("String", "GITHUB_REPO", "\"ARVIO\"")
         buildConfigField("Boolean", "FEATURE_PLUGINS_ENABLED", "false")
-        buildConfigField("Boolean", "PARTNER_MANAGEMENT_ENABLED", (providers.gradleProperty("partnerManagement").orNull == "true").toString())
+        // B2B ARVIO: the panel's lines and add-ons arrive as a managed package (always on).
+        buildConfigField("Boolean", "PARTNER_MANAGEMENT_ENABLED", "true")
         // Use the same resolution for generated values and release validation.
         buildConfigField("String", "TELEGRAM_API_ID", "\"${escapeBuildConfigString(localSecretValue("TELEGRAM_API_ID"))}\"")
         buildConfigField("String", "TELEGRAM_API_HASH", "\"${escapeBuildConfigString(localSecretValue("TELEGRAM_API_HASH"))}\"")
@@ -237,9 +241,11 @@ android {
             renderscriptOptimLevel = 3
 
             // Build config fields for release
-            buildConfigField("Boolean", "ENABLE_CRASH_REPORTING", "true")
+            // B2B ARVIO: no crash reports to ARVIO's Firebase (problem reports go to the panel's app log).
+            buildConfigField("Boolean", "ENABLE_CRASH_REPORTING", "false")
             configure<CrashlyticsExtension> {
-                nativeSymbolUploadEnabled = true
+                nativeSymbolUploadEnabled = false
+                mappingFileUploadEnabled = false
             }
         }
 

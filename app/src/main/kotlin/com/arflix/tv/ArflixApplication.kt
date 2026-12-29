@@ -120,6 +120,8 @@ class ArflixApplication : Application(), Configuration.Provider, ImageLoaderFact
         // Hilt's generated super.onCreate injection here: it would start another sync,
         // player repository and analytics stack alongside the native worker.
         if (currentProcessName()?.endsWith(":seek_preview") == true) return
+        // B2B ARVIO: the panel sign-in and its lines/add-ons (before anything asks for them).
+        com.arflix.tv.b2b.B2B.init(this)
         val crashProcess = currentProcessName()?.endsWith(":crash") == true
         if (!crashProcess) DiagnosticsManager.initialize(this)
         val defaultHandler = Thread.getDefaultUncaughtExceptionHandler()

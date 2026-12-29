@@ -48,19 +48,21 @@ class PartnerDeliveryRepository @Inject constructor(
     val status = mutableStatus.asStateFlow()
     private val mutableAcknowledgedRevision = MutableStateFlow(0)
     internal val acknowledgedRevision = mutableAcknowledgedRevision.asStateFlow()
-    internal fun accountId(): String? = (auth.authState.value as? AuthState.Authenticated)?.userId
+    // B2B ARVIO: the signed-in panel line stands in for an ARVIO account.
+    internal fun accountId(): String? = if (com.arflix.tv.b2b.B2B.enabled) com.arflix.tv.b2b.B2B.account.value
+        else (auth.authState.value as? AuthState.Authenticated)?.userId
     private val sessionMutex = Mutex()
     private val http = client.newBuilder().callTimeout(20, TimeUnit.SECONDS)
         .followRedirects(false).followSslRedirects(false).build()
 
     internal fun activeDelivery(): PartnerIptvDelivery? = mutableState.value?.takeIf {
         BuildConfig.PARTNER_MANAGEMENT_ENABLED &&
-            it.accountId == (auth.authState.value as? AuthState.Authenticated)?.userId &&
+            it.accountId == accountId() &&
             it.delivery.expiresAt > System.currentTimeMillis()
     }?.delivery
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    internal val deliveries = combine(state, auth.authState) { _, _ -> activeDelivery() }
+    internal val deliveries = combine(state, auth.authState, com.arflix.tv.b2b.B2B.account) { _, _, _ -> activeDelivery() }
         .flatMapLatest { delivery -> flow {
             emit(delivery)
             if (delivery != null) {
@@ -98,7 +100,10 @@ class PartnerDeliveryRepository @Inject constructor(
                 val credentials = service.get("credentials")?.takeUnless { it.isJsonNull }?.asJsonObject
                 val addon = requireNotNull(streams).get().prepareCustomAddon(
                     credentials?.get("manifestUrl")?.takeUnless { it.isJsonNull }?.asString
-                        ?.takeIf { it.isNotBlank() } ?: url).getOrThrow()
+                        ?.takeIf { it.isNotBlank() } ?: url).let { r ->
+                        // B2B: one add-on that doesn't answer mustn't hold back the lines and the other add-ons.
+                        if (com.arflix.tv.b2b.B2B.enabled) r.getOrNull() else r.getOrThrow()
+                    } ?: continue
                 aliases[addon.id] = id
                 addon.manifest?.id?.let { aliases[it] = id }
                 aliases[serviceId] = id
@@ -112,9 +117,45 @@ class PartnerDeliveryRepository @Inject constructor(
             addons = addons, homeServers = servers)
     }
 
+    /**
+     * B2B ARVIO: the package is the panel's answer (sign-in, then each check), never ARVIO's partner service.
+     * Add-ons and other services resolve before it's applied, as for a partner package.
+     */
+    private suspend fun runB2BSession() {
+        combine(com.arflix.tv.b2b.B2B.account, com.arflix.tv.b2b.B2B.payload) { a, p -> a to p }
+            .distinctUntilChanged().collectLatest { (accountId, payload) ->
+                if (accountId == null || payload == null) {
+                    mutableState.value = null; mutableAcknowledgedRevision.value = 0
+                    mutableStatus.value = "Not connected"
+                    return@collectLatest
+                }
+                var retry = 15_000L
+                while (currentCoroutineContext().isActive) {
+                    try {
+                        val parsed = com.arflix.tv.b2b.B2B.delivery(payload)
+                        val current = mutableState.value?.takeIf { it.accountId == accountId }?.delivery
+                        val delivery = if (current != null && current.revision == parsed.revision)
+                            current.copy(expiresAt = parsed.expiresAt) else resolveCollections(parsed)
+                        mutableState.value = State(accountId, delivery)
+                        mutableAcknowledgedRevision.value = delivery.revision
+                        mutableStatus.value = "Package applied"
+                        return@collectLatest
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        // An add-on that didn't answer: try again shortly (never log addresses or logins).
+                        mutableStatus.value = "Package could not be applied"
+                        delay(retry)
+                        retry = (retry * 2).coerceAtMost(300_000L)
+                    }
+                }
+            }
+    }
+
     // Called only while foregrounded. IPTV loading consumes the runtime overlay;
     // collection feeds and other service metadata resolve before acknowledgement.
     suspend fun runForegroundSession() = sessionMutex.withLock {
+        if (com.arflix.tv.b2b.B2B.enabled) return@withLock runB2BSession()
         auth.authState.map { (it as? AuthState.Authenticated)?.userId }
             .distinctUntilChanged().collectLatest { accountId ->
                 if (mutableState.value?.accountId != accountId ||

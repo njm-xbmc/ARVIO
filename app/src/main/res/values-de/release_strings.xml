@@ -178,7 +178,7 @@
     <string name="lib_count_titles">Titel</string>
     <string name="trailer_embed_blocked">Dieser Trailer kann von YouTube nicht direkt eingebettet werden.</string>
     <string name="trailer_watch_on_youtube">Auf YouTube ansehen</string>
-    <string name="app_name">ARVIO</string>
+    <string name="app_name">B2B ARVIO</string>
     <string name="ai_api_key_dialog_subtitle_claude">Gib deinen Anthropic-API-Schlüssel ein</string>
     <string name="ai_claude_model_note">Kostenpflichtiger Anthropic-API-Schlüssel</string>
     <string name="ai_model_switched_from_gemini">Modell passend zum Schlüssel gewechselt. KI-Untertitel für Live-TV und die Hörreferenz benötigen einen Gemini-Schlüssel</string>

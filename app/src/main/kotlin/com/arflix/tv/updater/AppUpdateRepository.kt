@@ -56,7 +56,9 @@ class AppUpdateRepository @Inject constructor(
     suspend fun getLatestUpdate(): Result<AppUpdate> {
         return withContext(Dispatchers.IO) {
             runCatching {
-                val url = "https://api.github.com/repos/${BuildConfig.GITHUB_OWNER}/${BuildConfig.GITHUB_REPO}/releases/latest"
+                // B2B ARVIO: updates come from the panel's releases (a list in GitHub's format), never ARVIO's GitHub.
+                val panel = com.arflix.tv.b2b.B2B.releasesUrl.takeIf { com.arflix.tv.b2b.B2B.enabled }
+                val url = panel ?: "https://api.github.com/repos/${BuildConfig.GITHUB_OWNER}/${BuildConfig.GITHUB_REPO}/releases/latest"
                 val request = Request.Builder()
                     .url(url)
                     .header("Accept", "application/vnd.github+json")
@@ -68,7 +70,11 @@ class AppUpdateRepository @Inject constructor(
                         error(context.appString(R.string.update_error_github_api, response.code))
                     }
                     val body = response.body?.string().orEmpty()
-                    val dto = gson.fromJson(body, GitHubReleaseDto::class.java)
+                    val json = if (panel != null) {
+                        com.google.gson.JsonParser.parseString(body).asJsonArray.firstOrNull()?.toString()
+                            ?: error(context.appString(R.string.update_error_empty_release_response))
+                    } else body
+                    val dto = gson.fromJson(json, GitHubReleaseDto::class.java)
                         ?: error(context.appString(R.string.update_error_empty_release_response))
 
                     if (dto.draft || dto.prerelease) {

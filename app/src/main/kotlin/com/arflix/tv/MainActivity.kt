@@ -472,6 +472,7 @@ class MainActivity : ComponentActivity() {
                     accentColorName = accentColorName
                 ) {
                     val startupState by startupViewModel.state.collectAsStateWithLifecycle()
+                    com.arflix.tv.b2b.B2BGate {
                     ArflixApp(
                         authRepository = authRepository.get(),
                         profileRepository = profileRepository.get(),
@@ -499,6 +500,7 @@ class MainActivity : ComponentActivity() {
                         preloadedLogoCache = startupState.logoCache,
                         onExitApp = { finish() }
                     )
+                    }
                 }
             }
         }
@@ -574,6 +576,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onResume() {
+        // B2B ARVIO: the panel's current lines, or whether the line has ended (at most every 10 minutes).
+        com.arflix.tv.b2b.B2B.checkSoon()
         // Before super.onResume(): screens observe ON_RESUME and must already see the
         // post-idle sync as running, or they would rebuild from stale state first.
         idleReturnCoordinator.onAppForeground()
