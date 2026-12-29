@@ -655,6 +655,9 @@ fun escapeBuildConfigString(value: String): String =
 
 val validateReleaseCloudSecrets = tasks.register("validateReleaseCloudSecrets") {
     doLast {
+        // B2B ARVIO: these are ARVIO's own accounts (sign-in, Trakt, Telegram), which this build doesn't use;
+        // TMDB comes from the panel. Trakt and Telegram search stay off unless keys are added.
+        if (providers.gradleProperty("appVersion").isPresent) return@doLast
         val appAnonKey = localSecretValue("APP_ANON_KEY").ifBlank { localSecretValue("SUPABASE_ANON_KEY") }
         val supabaseUrl = localSecretValue("SUPABASE_URL")
         val traktClientId = localSecretValue("TRAKT_CLIENT_ID")
