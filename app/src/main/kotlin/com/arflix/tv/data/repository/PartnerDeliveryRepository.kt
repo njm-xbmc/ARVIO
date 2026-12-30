@@ -134,7 +134,16 @@ class PartnerDeliveryRepository @Inject constructor(
                     mutableStatus.value = "Not connected"
                     return@collectLatest
                 }
+                // Plugins first and on their own: an add-on that doesn't answer (package retried below) never holds them back.
+                val pluginReport = try {
+                    syncB2BPlugins(com.arflix.tv.b2b.B2B.pluginRepos(payload))
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (e: Exception) {
+                    "Plugins failed: ${e::class.simpleName}: ${com.arflix.tv.b2b.B2B.scrub(e.message)}"
+                }
                 var retry = 15_000L
+                var reported = false
                 while (currentCoroutineContext().isActive) {
                     try {
                         val parsed = com.arflix.tv.b2b.B2B.delivery(payload)
@@ -148,13 +157,14 @@ class PartnerDeliveryRepository @Inject constructor(
                             val installed = requireNotNull(streams).get().installedAddons.first()
                             requireNotNull(catalogs).get().syncAddonCatalogs(installed)
                         }
-                        runCatching { syncB2BPlugins(com.arflix.tv.b2b.B2B.pluginRepos(payload)) }
+                        if (!reported) sendB2BReport(pluginReport, "Package applied")
                         return@collectLatest
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: Exception) {
                         // An add-on that didn't answer: try again shortly (never log addresses or logins).
                         mutableStatus.value = "Package could not be applied"
+                        if (!reported) { reported = true; sendB2BReport(pluginReport, "Package could not be applied yet (tried again shortly)") }
                         delay(retry)
                         retry = (retry * 2).coerceAtMost(300_000L)
                     }
@@ -163,14 +173,28 @@ class PartnerDeliveryRepository @Inject constructor(
     }
 
     /** B2B ARVIO: exactly the panel's plugin repositories, switched on; any others are removed. */
-    private suspend fun syncB2BPlugins(urls: List<String>) {
-        val manager = plugins?.get() ?: return
+    private suspend fun syncB2BPlugins(urls: List<String>): String {
+        val manager = plugins?.get() ?: return "Plugins: not in this build"
         if (urls.isEmpty()) {
             manager.repositories.first().forEach { manager.removeRepository(it.id) }
-            return
+            return "Plugins: the panel sent no plugin repositories for this login (Nuvio off, none switched on, or VIP-only)"
         }
+        val before = manager.repositories.first().map { it.id }.toSet()
         manager.reconcileWithRemoteRepoUrls(urls, removeMissingLocal = true)
         manager.setPluginsEnabled(true)
+        // Repos already on the device get their plugins downloaded again, so changes on the panel arrive.
+        manager.repositories.first().filter { it.id in before }.forEach { r -> runCatching { manager.refreshRepository(r.id) } }
+        val now = manager.repositories.first()
+        val scrapers = manager.scrapers.first()
+        return "Plugins: panel sent ${urls.size} repositories; on the device ${now.size} repositories, ${scrapers.size} plugins (" +
+            scrapers.count { it.enabled } + " on)" + now.joinToString("") { "\n  ${it.name}: ${it.scraperCount} plugins" }
+    }
+
+    private suspend fun sendB2BReport(plugins: String, pkg: String) {
+        val addons = runCatching { requireNotNull(streams).get().installedAddons.first() }.getOrNull()
+        val text = "B2B ARVIO sync report\n\n$pkg\nAdd-ons on the device: ${addons?.size ?: "?"}" +
+            (addons?.joinToString("") { "\n  ${it.name}" } ?: "") + "\n$plugins"
+        runCatching { com.arflix.tv.b2b.B2B.sendLog(text) }
     }
 
     // Called only while foregrounded. IPTV loading consumes the runtime overlay;
