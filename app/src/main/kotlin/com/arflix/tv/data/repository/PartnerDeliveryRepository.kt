@@ -42,7 +42,9 @@ class PartnerDeliveryRepository @Inject constructor(
     private val streams: dagger.Lazy<StreamRepository>? = null,
     private val homeServers: dagger.Lazy<HomeServerRepository>? = null,
     // B2B ARVIO: the panel's add-on catalogs go onto Home once the package is in.
-    private val catalogs: dagger.Lazy<CatalogRepository>? = null
+    private val catalogs: dagger.Lazy<CatalogRepository>? = null,
+    // B2B ARVIO: the panel's Nuvio plugin repositories become the app's Plugins.
+    private val plugins: dagger.Lazy<com.arflix.tv.core.plugin.PluginManager>? = null
 ) {
     internal data class State(val accountId: String, val delivery: PartnerIptvDelivery)
     private val mutableState = MutableStateFlow<State?>(null)
@@ -146,6 +148,7 @@ class PartnerDeliveryRepository @Inject constructor(
                             val installed = requireNotNull(streams).get().installedAddons.first()
                             requireNotNull(catalogs).get().syncAddonCatalogs(installed)
                         }
+                        runCatching { syncB2BPlugins(com.arflix.tv.b2b.B2B.pluginRepos(payload)) }
                         return@collectLatest
                     } catch (cancelled: CancellationException) {
                         throw cancelled
@@ -157,6 +160,17 @@ class PartnerDeliveryRepository @Inject constructor(
                     }
                 }
             }
+    }
+
+    /** B2B ARVIO: exactly the panel's plugin repositories, switched on; any others are removed. */
+    private suspend fun syncB2BPlugins(urls: List<String>) {
+        val manager = plugins?.get() ?: return
+        if (urls.isEmpty()) {
+            manager.repositories.first().forEach { manager.removeRepository(it.id) }
+            return
+        }
+        manager.reconcileWithRemoteRepoUrls(urls, removeMissingLocal = true)
+        manager.setPluginsEnabled(true)
     }
 
     // Called only while foregrounded. IPTV loading consumes the runtime overlay;

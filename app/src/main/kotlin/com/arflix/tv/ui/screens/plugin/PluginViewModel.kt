@@ -106,6 +106,8 @@ class PluginViewModel @Inject constructor(
     }
 
     private fun addRepository(url: String) {
+        // B2B ARVIO: the plugin repositories come from the panel (viewers can still switch plugins on and off).
+        if (com.arflix.tv.b2b.B2B.enabled) return
         if (url.isBlank()) {
             _uiState.update { it.copy(errorMessage = PluginMessage(R.string.plugin_error_invalid_url)) }
             return
@@ -144,6 +146,7 @@ class PluginViewModel @Inject constructor(
     }
 
     private fun removeRepository(repoId: String) {
+        if (com.arflix.tv.b2b.B2B.enabled) return
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
             pluginManager.removeRepository(repoId)

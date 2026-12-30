@@ -167,7 +167,7 @@ object B2B {
     private fun keep(j: JSONObject) {
         // Only what the app uses is kept (the panel also sends things meant for its other apps).
         val keep = JSONObject()
-        for (k in listOf("server", "type", "name", "epg", "extras", "vod", "live_addons", "tmdb", "account")) {
+        for (k in listOf("server", "type", "name", "epg", "extras", "vod", "live_addons", "plugins", "tmdb", "account")) {
             if (j.has(k)) keep.put(k, j.get(k))
         }
         prefs.edit().putString("payload", keep.toString()).apply()
@@ -244,6 +244,11 @@ object B2B {
             additionalServices = services,
         )
     }
+
+    /** The panel's Nuvio plugin repositories (manifest links), installed as the app's Plugins. */
+    fun pluginRepos(j: JSONObject): List<String> = j.optJSONArray("plugins")?.let { a ->
+        (0 until a.length()).map { a.optString(it).trim() }.filter { it.startsWith("http") }.distinct()
+    }.orEmpty()
 
     /** Server addresses, logins and add-on links taken out of anything shown or sent (errors, logs, reports). */
     fun scrub(text: String?): String {
