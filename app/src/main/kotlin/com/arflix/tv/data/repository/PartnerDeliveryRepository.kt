@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
@@ -39,7 +40,9 @@ class PartnerDeliveryRepository @Inject constructor(
     private val auth: AuthRepository,
     client: OkHttpClient,
     private val streams: dagger.Lazy<StreamRepository>? = null,
-    private val homeServers: dagger.Lazy<HomeServerRepository>? = null
+    private val homeServers: dagger.Lazy<HomeServerRepository>? = null,
+    // B2B ARVIO: the panel's add-on catalogs go onto Home once the package is in.
+    private val catalogs: dagger.Lazy<CatalogRepository>? = null
 ) {
     internal data class State(val accountId: String, val delivery: PartnerIptvDelivery)
     private val mutableState = MutableStateFlow<State?>(null)
@@ -139,6 +142,10 @@ class PartnerDeliveryRepository @Inject constructor(
                         mutableState.value = State(accountId, delivery)
                         mutableAcknowledgedRevision.value = delivery.revision
                         mutableStatus.value = "Package applied"
+                        runCatching {
+                            val installed = requireNotNull(streams).get().installedAddons.first()
+                            requireNotNull(catalogs).get().syncAddonCatalogs(installed)
+                        }
                         return@collectLatest
                     } catch (cancelled: CancellationException) {
                         throw cancelled

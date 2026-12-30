@@ -1388,7 +1388,9 @@ class SettingsViewModel @Inject constructor(
 
     private fun observeAddons() {
         viewModelScope.launch {
-            streamRepository.personalAddons.collect { addons ->
+            // B2B ARVIO: the panel's add-ons are listed too (locked), and their catalogs kept on Home.
+            val source = if (com.arflix.tv.b2b.B2B.enabled) streamRepository.installedAddons else streamRepository.personalAddons
+            source.collect { addons ->
                 runCatching {
                     withContext(Dispatchers.Default) { catalogRepository.syncAddonCatalogs(addons) }
                 }

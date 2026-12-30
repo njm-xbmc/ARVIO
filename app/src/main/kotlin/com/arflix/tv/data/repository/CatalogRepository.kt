@@ -669,7 +669,9 @@ class CatalogRepository @Inject constructor(
     }
 
     suspend fun syncAddonCatalogs(addons: List<Addon>): Boolean {
-        val personalAddons = addons.filterNot { PartnerCatalogs.isManaged(it.id) }
+        // B2B ARVIO: the panel's add-ons are managed, but their catalogs still become Home rows the viewer can arrange
+        // (the panel sends no catalog layout of its own).
+        val personalAddons = if (com.arflix.tv.b2b.B2B.enabled) addons else addons.filterNot { PartnerCatalogs.isManaged(it.id) }
         val profileId = activeProfileId()
         // Debounce: skip if addon manifest state hasn't changed since last sync.
         // Includes profile ID + fields that affect the sync outcome so that

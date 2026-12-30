@@ -1972,7 +1972,9 @@ fun SettingsScreen(
                     openServerForm = openServerForm,
                     renameServer = { if (viewModel.mayConnect()) { serverNewName = it.title; serverToRename = it } },
                     setUpAddon = { addon ->
-                        if (isTouchDevice) addon.settingsPageUrl?.let { openExternalUrl(context, it) } else addonConfigureTarget = addon
+                        // B2B ARVIO: the panel's add-ons carry personal links, so their set-up page never opens.
+                        if (com.arflix.tv.data.repository.PartnerCatalogs.isManaged(addon.id)) Unit
+                        else if (isTouchDevice) addon.settingsPageUrl?.let { openExternalUrl(context, it) } else addonConfigureTarget = addon
                     },
                     editCatalog = { catalog, name ->
                         if (catalog.sourceType == CatalogSourceType.YOUTUBE) youTubeManagerCatalogId = catalog.id else openCatalogEditor(catalog, name)
